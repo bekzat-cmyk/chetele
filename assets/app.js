@@ -1,4 +1,4 @@
-    const APP_VERSION = '2.31';
+    const APP_VERSION = '2.32';
     const appLocale = () => window.cheteleLocale || 'ru-RU';
     /* Header title: weekday and date of the day that is open, e.g. «Среда, 21 октября». */
     window.cheteleHeaderTitle = () => { if(typeof entryDateKey==='undefined') return ''; const text=new Intl.DateTimeFormat(appLocale(),{weekday:'long',day:'numeric',month:'long'}).format(new Date(`${entryDateKey}T12:00:00`)); return text.charAt(0).toUpperCase()+text.slice(1); };
@@ -487,8 +487,10 @@
     const JUMA_SUNNAHS=[['ghusl','Полное омовение (гусль)','до выхода на намаз'],['kahf','Сура «Аль-Кахф»','читать в пятницу'],['salawat','Больше салавата','счётчик в разделе «Зикр»'],['early','Прийти на жума-намаз пораньше','до азана'],['dua','Дуа в последний час до магриба','последний час до заката']];
     const isJumaToday=()=>new Date().getDay()===5&&entryDateKey===todayKey;
     const jumaKey=()=>`chetele-juma-${todayKey}`;
-    let jumaMemory=[];
-    function jumaMarks(){ try{ const v=JSON.parse(localStorage.getItem(jumaKey())||'null'); return Array.isArray(v)?v:[...jumaMemory]; }catch{ return [...jumaMemory]; } }
+    // Fallback when storage is blocked; tied to the day, so last Friday's marks never come back.
+    let jumaMemory={key:'',marks:[]};
+    const jumaRemembered=()=>jumaMemory.key===jumaKey()?[...jumaMemory.marks]:[];
+    function jumaMarks(){ try{ const v=JSON.parse(localStorage.getItem(jumaKey())||'null'); return Array.isArray(v)?v:jumaRemembered(); }catch{ return jumaRemembered(); } }
     function paintJuma(){
       const card=document.querySelector('#juma-card'), on=isJumaToday();
       document.querySelector('#app')?.classList.toggle('is-juma',new Date().getDay()===5);
@@ -503,8 +505,12 @@
       const item=event.target.closest('[data-juma]'); if(!item) return;
       const id=item.dataset.juma, marks=jumaMarks(), at=marks.indexOf(id);
       if(at<0) marks.push(id); else marks.splice(at,1);
-      jumaMemory=marks;
-      try{ localStorage.setItem(jumaKey(),JSON.stringify(marks)); }catch{ /* private mode: the marks last until reload */ }
+      jumaMemory={key:jumaKey(),marks:[...marks]};
+      try{
+        localStorage.setItem(jumaKey(),JSON.stringify(marks));
+        // Only today's marks are kept: earlier Fridays are cleared.
+        Object.keys(localStorage).filter(key=>key.startsWith('chetele-juma-')&&key!==jumaKey()).forEach(key=>localStorage.removeItem(key));
+      }catch{ /* private mode: the marks last until reload */ }
       if(at<0) navigator.vibrate?.(12);
       paintJuma();
     });
